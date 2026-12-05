@@ -32,6 +32,7 @@ function render() {
   renderNotice();
   renderForm();
   renderList();
+  renderDeleted();
 }
 
 function renderTabs() {
@@ -80,6 +81,22 @@ function renderList() {
   if (!S.data.day.exists) empty = 'Chưa mở bid cho ngày này.';
   else if (all.length && !list.length) empty = 'Không có bid khớp bộ lọc.';
   renderBidList($('#bidList'), list, { view: S.view, emptyText: empty });
+}
+
+function renderDeleted() {
+  const list = S.data.deleted || [];
+  $('#delCard').hidden = !list.length;
+  $('#delCount').textContent = list.length || '';
+  $('#delList').innerHTML = list.map(x => `
+    <div class="bid deleted">
+      <div class="bid-main">
+        <div class="bid-item">${esc(x.item)}
+          ${x.after_cutoff ? '<span class="tag bad-tag">xoá sau hạn chót</span>' : ''}</div>
+        <div class="bid-meta">${esc(x.nick)} · ${esc(x.zalo || '—')}</div>
+        <div class="bid-meta">Bid lúc ${fmtDT(x.created_at)} · xoá lúc ${fmtDT(x.deleted_at)}
+          bởi <b>${x.deleted_by === 'admin' ? 'Admin' : 'người tạo'}</b></div>
+      </div>
+    </div>`).join('');
 }
 
 function refresh() { loadDay().catch(e => toast(e.message, true)); }

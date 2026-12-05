@@ -57,6 +57,10 @@ Lần đầu mở web, mỗi trình duyệt được cấp một **mã thiết b
 
 Cách này đủ cho một guild, nhưng không phải bảo mật tuyệt đối: ai có được mã thiết bị của người khác thì sửa được bid của người đó.
 
+## Lịch sử bid bị xoá
+
+Mỗi lần có bid bị xoá, dù người tạo tự xoá hay admin xoá, app lưu lại một bản ghi gồm: nick, Zalo, vật phẩm, ngày bid, giờ tạo, giờ xoá, ai xoá (Người tạo / Admin), và có xoá sau hạn chót hay không. Admin xem ở tab **Đã xoá**, lọc được theo ngày bid hoặc tìm theo nick / vật phẩm, và bấm **Khôi phục** nếu bị xoá nhầm. Bid khôi phục vẫn thuộc về người tạo cũ.
+
 ## Danh sách guild và vật phẩm (autocomplete bắt buộc)
 
 - Ô **Nick Ingame** và **Tên vật phẩm** chỉ nhận giá trị có trong danh sách. Gõ có dấu hay không dấu đều tìm được.

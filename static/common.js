@@ -47,6 +47,11 @@ function fmtTime(ts) {           // "2026-12-05T20:31:04+07:00" -> "20:31"
   return ts ? ts.slice(11, 16) : '';
 }
 
+function fmtDT(ts) {            // "2026-12-05T20:31:04+07:00" -> "20:31 05-12"
+  if (!ts) return '';
+  return `${ts.slice(11, 16)} ${ts.slice(8, 10)}-${ts.slice(5, 7)}`;
+}
+
 function addDays(iso, n) {
   const d = new Date(iso + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);

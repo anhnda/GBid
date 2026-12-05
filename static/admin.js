@@ -46,6 +46,7 @@ function showTab(name) {
   $$('#adminTabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
   $$('.tab-pane').forEach(p => { p.hidden = p.id !== `tab-${name}`; });
   if (name === 'stats' && !loaded.stats) { loaded.stats = true; setRange(30); loadStats(); }
+  if (name === 'deleted') loadDeleted();
   if (name === 'lists') loadAdminLists();
   if (name === 'settings') { loadSettings(); loadSync(); }
   window.scrollTo({ top: 0 });
@@ -241,6 +242,53 @@ $$('[data-range]').forEach(b => b.addEventListener('click', () => {
 }));
 $('#btnStats').addEventListener('click', loadStats);
 $('#stNickSearch').addEventListener('input', () => { if (A.stats) renderNickStats(); });
+
+/* ================= ĐÃ XOÁ ================= */
+let delItems = [];
+
+async function loadDeleted() {
+  const d = $('#delDay').value;
+  try {
+    delItems = (await api('/api/admin/deleted' + (d ? `?day=${d}` : ''))).items;
+  } catch (e) { toast(e.message, true); return; }
+  renderDeleted();
+}
+
+function renderDeleted() {
+  const q = fold($('#delSearch').value);
+  const list = delItems.filter(x => !q || fold(x.nick).includes(q) || fold(x.item).includes(q) || fold(x.zalo).includes(q));
+  $('#delCount').textContent = delItems.length || '';
+  $('#delList').innerHTML = list.length ? list.map(x => `
+    <div class="bid" data-id="${x.id}">
+      <div class="bid-main">
+        <div class="bid-item">${esc(x.item)}
+          ${x.multi ? '<span class="tag">nhiều món</span>' : ''}
+          ${x.after_cutoff ? '<span class="tag bad-tag">xoá sau hạn chót</span>' : ''}
+          ${x.restored_at ? '<span class="tag ok-tag">đã khôi phục</span>' : ''}
+        </div>
+        <div class="bid-meta">${esc(x.nick)} · ${esc(x.zalo || '—')} · bid ngày ${fmtDate(x.day)}</div>
+        <div class="bid-meta">Tạo ${fmtDT(x.created_at)} → xoá ${fmtDT(x.deleted_at)} bởi
+          <b>${x.deleted_by === 'admin' ? 'Admin' : 'Người tạo'}</b></div>
+      </div>
+      ${x.restored_at ? '' : '<div class="bid-actions"><button class="btn sm" data-act="restore" type="button">Khôi phục</button></div>'}
+    </div>`).join('') : '<div class="empty">Chưa có bid nào bị xoá.</div>';
+}
+
+$('#delDay').addEventListener('change', loadDeleted);
+$('#btnDelAll').addEventListener('click', () => { $('#delDay').value = ''; loadDeleted(); });
+$('#delSearch').addEventListener('input', renderDeleted);
+$('#delList').addEventListener('click', async e => {
+  const btn = e.target.closest('[data-act="restore"]');
+  if (!btn) return;
+  const x = delItems.find(i => i.id === +btn.closest('.bid').dataset.id);
+  if (!x || !confirm(`Khôi phục bid "${x.item}" của ${x.nick} (ngày ${fmtDate(x.day)})?`)) return;
+  try {
+    await api(`/api/admin/deleted/${x.id}/restore`, { method: 'POST' });
+    toast('Đã khôi phục');
+    await loadDeleted();
+    loadDays().catch(() => {});
+  } catch (err) { toast(err.message, true); }
+});
 
 /* ================= DANH SÁCH ================= */
 async function loadAdminLists() {

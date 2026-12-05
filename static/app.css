@@ -146,6 +146,10 @@ code { background: var(--soft); padding: 1px 5px; border-radius: 5px; font-size:
   display: inline-block; font-size: 11px; font-weight: 700; vertical-align: middle;
   background: var(--cream); color: var(--cream-ink); padding: 1px 7px; border-radius: 999px;
 }
+.bid.deleted .bid-item { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
+.bid.deleted .bid-item .tag { text-decoration: none; }
+.tag.bad-tag { background: #fde2df; color: var(--bad); }
+.tag.ok-tag { background: #dcf3e7; color: var(--ok); }
 .holders { list-style: none; margin: 0 0 12px; padding: 0; }
 .holders li {
   display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;

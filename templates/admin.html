@@ -9,6 +9,7 @@
   <nav id="adminTabs" class="tabs" hidden>
     <button class="tab active" data-tab="days" type="button">Theo ngày</button>
     <button class="tab" data-tab="stats" type="button">Thống kê</button>
+    <button class="tab" data-tab="deleted" type="button">Đã xoá</button>
     <button class="tab" data-tab="lists" type="button">Danh sách</button>
     <button class="tab" data-tab="settings" type="button">Cài đặt</button>
   </nav>
@@ -127,6 +128,21 @@
       <div class="card">
         <h2>Theo ngày</h2>
         <div id="stDays"></div>
+      </div>
+    </section>
+
+    <!-- ===== ĐÃ XOÁ ===== -->
+    <section id="tab-deleted" class="tab-pane" hidden>
+      <div class="card">
+        <div class="row">
+          <div class="f"><span class="lbl">Ngày bid</span><input type="date" id="delDay" class="input"></div>
+          <button class="btn sm" id="btnDelAll" type="button">Tất cả</button>
+        </div>
+        <input id="delSearch" class="input search" type="search" placeholder="Tìm nick / vật phẩm...">
+      </div>
+      <div class="card">
+        <div class="list-head"><h2>Lịch sử bid bị xoá <span id="delCount" class="pill"></span></h2></div>
+        <div id="delList"></div>
       </div>
     </section>
 

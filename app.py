@@ -215,6 +215,22 @@ CREATE TABLE IF NOT EXISTS bids (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS ux_bid ON bids(day, nick COLLATE NOCASE, item COLLATE NOCASE);
 CREATE INDEX IF NOT EXISTS ix_bid_day ON bids(day);
+CREATE TABLE IF NOT EXISTS deleted_bids (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  bid_id       INTEGER NOT NULL,
+  day          TEXT NOT NULL,
+  nick         TEXT NOT NULL,
+  zalo         TEXT NOT NULL DEFAULT '',
+  item         TEXT NOT NULL,
+  multi        INTEGER NOT NULL DEFAULT 0,
+  owner_hash   TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  deleted_at   TEXT NOT NULL,
+  deleted_by   TEXT NOT NULL,            -- 'owner' | 'admin'
+  after_cutoff INTEGER NOT NULL DEFAULT 0,
+  restored_at  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_del_day ON deleted_bids(day);
 CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -561,7 +577,14 @@ def api_day():
                 'can_edit': admin or (mine and not locked and not closed),
                 'can_delete': admin or (mine and not locked),
             })
+    # lịch sử bid đã xoá của ngày này (công khai cho mọi người cùng theo dõi)
+    deleted = []
+    if row:
+        deleted = [dict(r) for r in conn.execute(
+            'SELECT nick, zalo, item, created_at, deleted_at, deleted_by, after_cutoff '
+            'FROM deleted_bids WHERE day = ? AND restored_at IS NULL ORDER BY id DESC LIMIT 200', (d,))]
     return jsonify({
+        'deleted': deleted,
         'today': today_str(),
         'days': user_days(conn),
         'is_admin': admin,
@@ -683,6 +706,13 @@ def api_bid_delete(bid_id):
     row, e = _load_editable_bid(conn, bid_id)
     if e:
         return e
+    # lưu lại lịch sử trước khi xoá để admin tracking / khôi phục
+    conn.execute(
+        'INSERT INTO deleted_bids(bid_id, day, nick, zalo, item, multi, owner_hash, created_at, '
+        'deleted_at, deleted_by, after_cutoff) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        (row['id'], row['day'], row['nick'], row['zalo'], row['item'], row['multi'], row['owner_hash'],
+         row['created_at'], now_iso(), 'admin' if is_admin() else 'owner',
+         1 if past_cutoff(row['day'], get_settings(conn)) else 0))
     conn.execute('DELETE FROM bids WHERE id = ?', (bid_id,))
     conn.commit()
     SYNC.mark_dirty(row['day'])
@@ -835,6 +865,47 @@ def api_admin_export():
         w.writerow([display_date(r['day']), r['nick'], r['zalo'], r['item'], r['created_at']])
     return Response(buf.getvalue(), mimetype='text/csv; charset=utf-8',
                     headers={'Content-Disposition': 'attachment; filename="bids.csv"'})
+
+
+@app.get('/api/admin/deleted')
+@require_admin
+def api_admin_deleted():
+    """Lịch sử bid bị xoá, mới nhất trước. ?day=YYYY-MM-DD để lọc theo ngày bid."""
+    d = request.args.get('day') or ''
+    q = ('SELECT id, bid_id, day, nick, zalo, item, multi, created_at, deleted_at, deleted_by, '
+         'after_cutoff, restored_at FROM deleted_bids')
+    p = []
+    if valid_day(d):
+        q += ' WHERE day = ?'
+        p.append(d)
+    rows = [dict(r) for r in db().execute(q + ' ORDER BY id DESC LIMIT 500', p)]
+    return jsonify({'items': rows})
+
+
+@app.post('/api/admin/deleted/<int:log_id>/restore')
+@require_admin
+def api_admin_restore(log_id):
+    """Khôi phục bid đã xoá (giữ nguyên người tạo, nên chủ cũ vẫn sửa / xoá được)."""
+    conn = db()
+    r = conn.execute('SELECT * FROM deleted_bids WHERE id = ?', (log_id,)).fetchone()
+    if not r:
+        return err('Không tìm thấy bản ghi.', 404)
+    if r['restored_at']:
+        return err('Bid này đã được khôi phục rồi.', 409)
+    if not day_row(conn, r['day']):
+        return err('Ngày của bid này chưa được mở.', 409)
+    try:
+        conn.execute(
+            'INSERT INTO bids(day, nick, zalo, item, owner_hash, multi, created_at, updated_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            (r['day'], r['nick'], r['zalo'], r['item'], r['owner_hash'], r['multi'],
+             r['created_at'], now_iso()))
+    except sqlite3.IntegrityError:
+        return err(f'"{r["nick"]}" đã có bid "{r["item"]}" trong ngày này, không khôi phục được.', 409)
+    conn.execute('UPDATE deleted_bids SET restored_at = ? WHERE id = ?', (now_iso(), log_id))
+    conn.commit()
+    SYNC.mark_dirty(r['day'])
+    return jsonify({'ok': True})
 
 
 @app.get('/api/admin/settings')
