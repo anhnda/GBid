@@ -22,7 +22,10 @@ async function loadDay() {
   S.data = d;
   S.day = d.day.date;
   render();
+  if (form) form.refresh();   // cập nhật cảnh báo trùng món theo danh sách mới
 }
+
+const takenBy = takenByFrom(() => (S.data ? S.data.bids : []));
 
 function render() {
   renderTabs();
@@ -48,12 +51,16 @@ function renderNotice() {
 
 function renderForm() {
   const d = S.data.day;
-  const open = d.exists && !d.locked;
+  const open = d.exists && !d.locked && !d.closed_by_time;
   $('#addForm').hidden = !open;
   const msg = $('#closedMsg');
   msg.hidden = open;
   if (!d.exists) msg.textContent = `Admin chưa mở bid cho ngày ${d.label}.`;
   else if (d.locked) msg.textContent = 'Ngày này đã khoá, không thể thêm / sửa / xoá bid nữa.';
+  else if (d.closed_by_time) msg.textContent = `Đã quá ${d.cutoff}, hết giờ bid cho ngày ${d.label}. Bạn vẫn có thể xoá (rút) bid của mình.`;
+  const dl = $('#deadlineHint');
+  dl.hidden = !(open && d.cutoff);
+  dl.textContent = d.cutoff ? `Hạn chót: ${d.cutoff} ngày ${d.label}` : '';
 }
 
 function renderLimit() {
@@ -117,7 +124,7 @@ async function openDevice() {
 
 /* ---------- events ---------- */
 function bindEvents() {
-  form = bidForm($('#addForm'), S.lists, { nick: store.get('bid_nick') || '' });
+  form = bidForm($('#addForm'), S.lists, { nick: store.get('bid_nick') || '', takenBy });
 
   $('#addForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -125,7 +132,8 @@ function bindEvents() {
     try {
       const v = form.values();
       btn.disabled = true;
-      await api('/api/bids', { method: 'POST', body: { day: S.day, ...v } });
+      const r = await saveBid('/api/bids', 'POST', { day: S.day, ...v });
+      if (!r) return;            // huỷ vì trùng món
       store.set('bid_nick', v.nick);
       form.reset({ keepNick: true });
       toast(`Đã thêm bid "${v.item}"`);
@@ -161,7 +169,7 @@ function bindEvents() {
     const id = +btn.closest('.bid').dataset.id;
     const bid = S.data.bids.find(b => b.id === id);
     if (!bid) return;
-    if (btn.dataset.act === 'edit') openEditBid(bid, S.lists, refresh);
+    if (btn.dataset.act === 'edit') openEditBid(bid, S.lists, refresh, takenBy);
     else deleteBid(bid, refresh);
   });
 

@@ -62,6 +62,7 @@
           <div class="row">
             <button class="btn primary" id="btnSaveNotice" type="button">Lưu thông báo</button>
           </div>
+          <p id="dayCutoff" class="hint"></p>
           <label class="switch">
             <input type="checkbox" id="dayLocked">
             <span>Khoá ngày (người chơi không thêm / sửa / xoá được nữa)</span>
@@ -155,6 +156,10 @@
           <input type="number" id="sHour" class="input" min="0" max="23" inputmode="numeric">
         </div>
         <label class="switch"><input type="checkbox" id="sPre"><span>Mở trước luôn ngày mai</span></label>
+        <div class="f">
+          <span class="lbl">Hạn chót bid trong ngày, giờ 1–23 (0 = không có hạn chót)</span>
+          <input type="number" id="sCutoff" class="input" min="0" max="23" inputmode="numeric">
+        </div>
         <div class="f">
           <span class="lbl">Số bid tối đa mỗi nick / ngày (0 = không giới hạn)</span>
           <input type="number" id="sMax" class="input" min="0" max="100" inputmode="numeric">

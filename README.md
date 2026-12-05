@@ -41,6 +41,7 @@ Cloudflare Tunnel trỏ `bid.xaibk.org → http://localhost:5123` là xong. App 
 | `precreate_tomorrow` | Mở trước luôn ngày mai. |
 | `default_notice` | Thông báo mặc định cho ngày mới. |
 | `max_bids_per_nick` | Số bid tối đa mỗi nick mỗi ngày (`0` = không giới hạn). Admin không bị giới hạn. |
+| `cutoff_hour` | Hạn chót bid trong ngày (mặc định `21`). Từ 21:00 của ngày D, người chơi không thêm / sửa bid ngày D được nữa, nhưng vẫn xoá (rút) được bid của mình. Admin không bị giới hạn. `0` = tắt. |
 | `google` | Xem phần Google Sheet bên dưới. Xoá mục này nếu không cần đồng bộ. |
 
 Các giá trị auto, giờ, thông báo, giới hạn chỉ là **mặc định ban đầu**. Sau đó admin sửa trên tab **Cài đặt**, giá trị được lưu trong database.
@@ -61,6 +62,7 @@ Cách này đủ cho một guild, nhưng không phải bảo mật tuyệt đố
 - Ô **Nick Ingame** và **Tên vật phẩm** chỉ nhận giá trị có trong danh sách. Gõ có dấu hay không dấu đều tìm được.
 - **Zalo Name** tự điền theo nick.
 - Một nick không bid trùng một vật phẩm trong cùng ngày (cả web lẫn database đều chặn).
+- **Trùng vật phẩm với người khác**: ngay khi chọn món, form đã cảnh báo ai đang bid món đó và Zalo của họ. Khi bấm Thêm, mặc định sẽ **bị chặn**, kèm lời nhắc liên hệ Zalo @người-đang-bid để thương lượng. Chỉ khi người chơi tick "Tôi xác nhận vật phẩm này có N món" thì mới bid tiếp được. Bid đó được gắn nhãn **nhiều món** trong danh sách.
 - Danh sách luôn sửa ở tab **Danh sách** trên trang admin: mỗi người một dòng `Nick | Zalo`, mỗi vật phẩm một dòng. Nếu bật Google Sheet, app ghi đè danh sách này xuống sheet **GuildInfo** / **ItemInfo**.
 
 ## Đồng bộ Google Sheet

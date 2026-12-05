@@ -137,6 +137,24 @@ textarea.input { height: auto; min-height: 84px; padding: 10px 12px; resize: ver
 .zalo-line b { color: var(--ink); }
 code { background: var(--soft); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
 
+.hint.deadline { font-weight: 700; color: var(--cream-ink); }
+.warn-line {
+  background: var(--cream); color: var(--cream-ink); border-radius: 10px;
+  padding: 10px 12px; margin: -4px 0 12px; font-size: 13px; line-height: 1.45;
+}
+.tag {
+  display: inline-block; font-size: 11px; font-weight: 700; vertical-align: middle;
+  background: var(--cream); color: var(--cream-ink); padding: 1px 7px; border-radius: 999px;
+}
+.holders { list-style: none; margin: 0 0 12px; padding: 0; }
+.holders li {
+  display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 10px 12px; background: var(--soft); border-radius: 10px; margin-bottom: 6px; font-size: 15px;
+}
+.holders li span { color: var(--muted); font-size: 14px; }
+.holders li span b { color: var(--navy-2); }
+.confirm-multi { color: var(--ink); font-size: 15px; margin: 12px 0; }
+
 /* ---------- autocomplete ---------- */
 .combo { position: relative; }
 .combo-list {

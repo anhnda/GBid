@@ -209,6 +209,7 @@ CREATE TABLE IF NOT EXISTS bids (
   zalo       TEXT NOT NULL DEFAULT '',
   item       TEXT NOT NULL,
   owner_hash TEXT NOT NULL,
+  multi      INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -244,6 +245,10 @@ def init_db():
     c = connect()
     try:
         c.executescript(SCHEMA)
+        # nâng cấp DB cũ: cột multi = người bid đã xác nhận "vật phẩm có nhiều món"
+        cols = {r['name'] for r in c.execute('PRAGMA table_info(bids)')}
+        if 'multi' not in cols:
+            c.execute('ALTER TABLE bids ADD COLUMN multi INTEGER NOT NULL DEFAULT 0')
         c.commit()
     finally:
         c.close()
@@ -259,6 +264,8 @@ DEFAULT_SETTINGS = {
     'precreate_tomorrow': bool(CONFIG.get('precreate_tomorrow', False)),
     'notice': str(CONFIG.get('default_notice', 'Hạn chót nhập: 20h.')),
     'max_bids_per_nick': int(CONFIG.get('max_bids_per_nick', 0)),
+    # sau giờ này của chính ngày đó thì người chơi không thêm / sửa bid nữa (0 = tắt)
+    'cutoff_hour': int(CONFIG.get('cutoff_hour', 21)),
 }
 
 
@@ -291,6 +298,11 @@ def _clean_settings(body, cur):
         if not 0 <= n <= 100:
             raise ValueError('Giới hạn bid mỗi nick phải từ 0 đến 100 (0 = không giới hạn).')
         s['max_bids_per_nick'] = n
+    if 'cutoff_hour' in body:
+        h = int(body['cutoff_hour'])
+        if not 0 <= h <= 23:
+            raise ValueError('Giờ hạn chót phải từ 1 đến 23 (0 = không có hạn chót).')
+        s['cutoff_hour'] = h
     return s
 
 
@@ -415,6 +427,46 @@ def count_nick_bids(conn, d, nick, exclude_id=None):
     return conn.execute(q, p).fetchone()[0]
 
 
+def deadline_of(d, s):
+    """Hạn chót bid của ngày d (datetime có múi giờ) hoặc None nếu tắt."""
+    h = int(s.get('cutoff_hour') or 0)
+    if not h:
+        return None
+    y, m, dd = map(int, d.split('-'))
+    return datetime(y, m, dd, h, 0, tzinfo=TZ)
+
+
+def past_cutoff(d, s):
+    dl = deadline_of(d, s)
+    return bool(dl and now_local() >= dl)
+
+
+def cutoff_error(d, s):
+    return err(f'Đã quá {int(s["cutoff_hour"]):02d}:00, hết giờ bid cho ngày {display_date(d)}.', 423)
+
+
+def item_holders(conn, d, item, nick, exclude_id=None):
+    """Những nick KHÁC đã bid cùng vật phẩm trong ngày d."""
+    q = ('SELECT nick, zalo FROM bids WHERE day = ? AND item = ? COLLATE NOCASE '
+         'AND nick <> ? COLLATE NOCASE')
+    p = [d, item, nick]
+    if exclude_id is not None:
+        q += ' AND id <> ?'
+        p.append(exclude_id)
+    return [{'nick': r['nick'], 'zalo': r['zalo']} for r in conn.execute(q + ' ORDER BY id', p)]
+
+
+def item_taken_response(item, holders):
+    """409 + danh sách người đang giữ món: client hỏi người dùng có xác nhận "nhiều món" không."""
+    who = ', '.join(f'{h["nick"]} (Zalo: @{h["zalo"] or "chưa có"})' for h in holders)
+    contacts = ', '.join(f'@{h["zalo"]}' for h in holders if h['zalo'])
+    msg = f'Vật phẩm "{item}" đã có người bid: {who}.'
+    if contacts:
+        msg += f' Hãy liên hệ Zalo {contacts} để thương lượng.'
+    return jsonify({'ok': False, 'code': 'item_taken', 'error': msg,
+                    'item': item, 'holders': holders, 'copies': len(holders) + 1}), 409
+
+
 def replace_lists(conn, members, items):
     """Thay toàn bộ danh sách guild / vật phẩm. None = giữ nguyên danh sách đó."""
     if members is not None:
@@ -491,15 +543,23 @@ def api_day():
     conn = db()
     row = day_row(conn, d)
     admin = is_admin()
+    s = get_settings(conn)
+    locked = bool(row['locked']) if row else False
+    closed = past_cutoff(d, s)
+    dl = deadline_of(d, s)
     bids = []
     if row:
-        for r in conn.execute('SELECT id, nick, zalo, item, owner_hash, created_at, updated_at '
+        for r in conn.execute('SELECT id, nick, zalo, item, owner_hash, multi, created_at, updated_at '
                               'FROM bids WHERE day = ? ORDER BY id', (d,)):
             mine = hmac.compare_digest(r['owner_hash'], g.owner_hash)
             bids.append({
                 'id': r['id'], 'nick': r['nick'], 'zalo': r['zalo'], 'item': r['item'],
+                'multi': bool(r['multi']),
                 'created_at': r['created_at'], 'updated_at': r['updated_at'],
-                'mine': mine, 'can_edit': mine or admin,
+                'mine': mine,
+                # sau hạn chót: chủ bid vẫn xoá (rút) được, nhưng không sửa được
+                'can_edit': admin or (mine and not locked and not closed),
+                'can_delete': admin or (mine and not locked),
             })
     return jsonify({
         'today': today_str(),
@@ -508,7 +568,9 @@ def api_day():
         'day': {
             'date': d, 'label': display_date(d), 'exists': bool(row),
             'notice': row['notice'] if row else '',
-            'locked': bool(row['locked']) if row else False,
+            'locked': locked,
+            'cutoff': f'{dl.hour:02d}:00' if dl else None,
+            'closed_by_time': closed,
         },
         'bids': bids,
     })
@@ -529,21 +591,31 @@ def api_bid_add():
         return err('Admin chưa mở bid cho ngày này.', 404)
     if day['locked'] and not admin:
         return err('Ngày này đã khoá, không thêm bid được nữa.', 423)
+    s = get_settings(conn)
+    if not admin and past_cutoff(d, s):
+        return cutoff_error(d, s)
     m = find_member(conn, b.get('nick'))
     if not m:
         return err('Nick không có trong danh sách guild.')
     it = find_item(conn, b.get('item'))
     if not it:
         return err('Vật phẩm không có trong danh sách.')
-    limit = get_settings(conn)['max_bids_per_nick']
+    limit = s['max_bids_per_nick']
     if limit > 0 and not admin and count_nick_bids(conn, d, m['nick']) >= limit:
         return err(f'Mỗi nick chỉ được bid tối đa {limit} vật phẩm mỗi ngày.')
+    if conn.execute('SELECT 1 FROM bids WHERE day = ? AND nick = ? COLLATE NOCASE AND item = ? COLLATE NOCASE',
+                    (d, m['nick'], it['name'])).fetchone():
+        return err(f'"{m["nick"]}" đã bid "{it["name"]}" trong ngày này rồi.', 409)
+    # trùng vật phẩm với người khác: mặc định chặn, trừ khi xác nhận "món này có nhiều cái"
+    holders = item_holders(conn, d, it['name'], m['nick'])
+    if holders and not b.get('confirm_multi'):
+        return item_taken_response(it['name'], holders)
     ts = now_iso()
     try:
         cur = conn.execute(
-            'INSERT INTO bids(day, nick, zalo, item, owner_hash, created_at, updated_at) '
-            'VALUES (?, ?, ?, ?, ?, ?, ?)',
-            (d, m['nick'], m['zalo'], it['name'], g.owner_hash, ts, ts))
+            'INSERT INTO bids(day, nick, zalo, item, owner_hash, multi, created_at, updated_at) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            (d, m['nick'], m['zalo'], it['name'], g.owner_hash, 1 if holders else 0, ts, ts))
         conn.commit()
     except sqlite3.IntegrityError:
         return err(f'"{m["nick"]}" đã bid "{it["name"]}" trong ngày này rồi.', 409)
@@ -551,26 +623,32 @@ def api_bid_add():
     return jsonify({'ok': True, 'id': cur.lastrowid})
 
 
-def _load_editable_bid(conn, bid_id):
-    """(row, error_response)"""
+def _load_editable_bid(conn, bid_id, editing=False):
+    """(row, error_response). editing=True: sửa (bị chặn sau hạn chót); False: xoá."""
     row = conn.execute('SELECT * FROM bids WHERE id = ?', (bid_id,)).fetchone()
     if not row:
         return None, err('Không tìm thấy bid.', 404)
     admin = is_admin()
-    if not admin and not hmac.compare_digest(row['owner_hash'], g.owner_hash):
+    if admin:
+        return row, None
+    if not hmac.compare_digest(row['owner_hash'], g.owner_hash):
         return None, err('Chỉ người tạo bid (hoặc admin) mới sửa / xoá được.', 403)
     day = day_row(conn, row['day'])
-    if day and day['locked'] and not admin:
+    if day and day['locked']:
         return None, err('Ngày này đã khoá, không sửa / xoá được nữa.', 423)
-    if not admin and row['day'] not in (today_str(), today_str(1)):
+    if row['day'] not in (today_str(), today_str(1)):
         return None, err('Chỉ sửa được bid của hôm nay và ngày mai.', 403)
+    if editing:
+        s = get_settings(conn)
+        if past_cutoff(row['day'], s):
+            return None, cutoff_error(row['day'], s)
     return row, None
 
 
 @app.put('/api/bids/<int:bid_id>')
 def api_bid_edit(bid_id):
     conn = db()
-    row, e = _load_editable_bid(conn, bid_id)
+    row, e = _load_editable_bid(conn, bid_id, editing=True)
     if e:
         return e
     b = body_json()
@@ -584,9 +662,14 @@ def api_bid_edit(bid_id):
     if (limit > 0 and not is_admin() and m['nick'].lower() != row['nick'].lower()
             and count_nick_bids(conn, row['day'], m['nick'], exclude_id=bid_id) >= limit):
         return err(f'Nick "{m["nick"]}" đã đủ {limit} bid trong ngày này.')
+    holders = item_holders(conn, row['day'], it['name'], m['nick'], exclude_id=bid_id)
+    item_changed = it['name'].lower() != row['item'].lower()
+    if holders and item_changed and not b.get('confirm_multi'):
+        return item_taken_response(it['name'], holders)
+    multi = 1 if holders else 0
     try:
-        conn.execute('UPDATE bids SET nick = ?, zalo = ?, item = ?, updated_at = ? WHERE id = ?',
-                     (m['nick'], m['zalo'], it['name'], now_iso(), bid_id))
+        conn.execute('UPDATE bids SET nick = ?, zalo = ?, item = ?, multi = ?, updated_at = ? WHERE id = ?',
+                     (m['nick'], m['zalo'], it['name'], multi, now_iso(), bid_id))
         conn.commit()
     except sqlite3.IntegrityError:
         return err(f'"{m["nick"]}" đã bid "{it["name"]}" trong ngày này rồi.', 409)

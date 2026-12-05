@@ -97,7 +97,12 @@ async function loadDayBids() {
   $('#dayTitle').textContent = `Ngày ${day.label}`;
   if (document.activeElement !== $('#dayNotice')) $('#dayNotice').value = day.notice;
   $('#dayLocked').checked = day.locked;
+  $('#dayCutoff').textContent = day.cutoff
+    ? (day.closed_by_time ? `Đã quá hạn chót ${day.cutoff}: người chơi không thêm / sửa được nữa (admin vẫn sửa được).`
+                          : `Hạn chót cho người chơi: ${day.cutoff} ngày ${day.label}.`)
+    : 'Không đặt hạn chót giờ.';
   renderDayBids();
+  addForm.refresh();
 }
 
 function renderDayBids() {
@@ -155,16 +160,18 @@ $('#dayBids').addEventListener('click', e => {
   const bid = A.dayData.bids.find(b => b.id === id);
   if (!bid) return;
   const done = () => loadDays().catch(() => {});
-  if (btn.dataset.act === 'edit') openEditBid(bid, A.lists, done);
+  if (btn.dataset.act === 'edit') openEditBid(bid, A.lists, done, adminTakenBy);
   else deleteBid(bid, done);
 });
 
-addForm = bidForm($('#adminAdd'), A.lists);
+const adminTakenBy = takenByFrom(() => (A.dayData ? A.dayData.bids : []));
+addForm = bidForm($('#adminAdd'), A.lists, { takenBy: adminTakenBy });
 $('#adminAdd').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     const v = addForm.values();
-    await api('/api/bids', { method: 'POST', body: { day: A.day, ...v } });
+    const r = await saveBid('/api/bids', 'POST', { day: A.day, ...v });
+    if (!r) return;
     addForm.reset({ keepNick: true });
     toast(`Đã thêm "${v.item}" cho ${v.nick}`);
     await loadDays();
@@ -272,6 +279,7 @@ async function loadSettings() {
     $('#sHour').value = s.auto_hour;
     $('#sPre').checked = s.precreate_tomorrow;
     $('#sMax').value = s.max_bids_per_nick;
+    $('#sCutoff').value = s.cutoff_hour;
     $('#sNotice').value = s.notice;
   } catch (e) { toast(e.message, true); }
 }
@@ -285,6 +293,7 @@ $('#btnSaveSettings').addEventListener('click', async () => {
         auto_hour: +$('#sHour').value,
         precreate_tomorrow: $('#sPre').checked,
         max_bids_per_nick: +$('#sMax').value || 0,
+        cutoff_hour: +$('#sCutoff').value || 0,
         notice: $('#sNotice').value,
       },
     });
