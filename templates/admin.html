@@ -1,0 +1,185 @@
+{% extends 'base.html' %}
+{% block title %}Quản trị · {{ title }}{% endblock %}
+{% block body %}
+<header class="topbar">
+  <div class="wrap bar">
+    <h1>Quản trị</h1>
+    <a class="icon-btn" href="/">Về trang bid</a>
+  </div>
+  <nav id="adminTabs" class="tabs" hidden>
+    <button class="tab active" data-tab="days" type="button">Theo ngày</button>
+    <button class="tab" data-tab="stats" type="button">Thống kê</button>
+    <button class="tab" data-tab="lists" type="button">Danh sách</button>
+    <button class="tab" data-tab="settings" type="button">Cài đặt</button>
+  </nav>
+</header>
+
+<main class="wrap">
+
+  <!-- đăng nhập -->
+  <section id="login" class="card narrow" hidden>
+    <h2>Đăng nhập admin</h2>
+    <form id="loginForm">
+      <div class="f">
+        <span class="lbl">Mật khẩu</span>
+        <input class="input" type="password" id="pw" autocomplete="current-password">
+      </div>
+      <button class="btn primary block" type="submit">Đăng nhập</button>
+      <p id="loginMsg" class="hint"></p>
+    </form>
+  </section>
+
+  <div id="app" hidden>
+
+    <!-- ===== THEO NGÀY ===== -->
+    <section id="tab-days" class="tab-pane">
+      <div class="card">
+        <div class="f">
+          <span class="lbl">Chọn ngày</span>
+          <select id="daySel" class="input"></select>
+        </div>
+        <div class="row wrap-row">
+          <button class="btn sm" id="btnOpenToday" type="button">Mở hôm nay</button>
+          <button class="btn sm" id="btnOpenTomorrow" type="button">Mở ngày mai</button>
+          <input type="date" id="openDate" class="input sm-input">
+          <button class="btn sm" id="btnOpenDate" type="button">Mở ngày</button>
+        </div>
+      </div>
+
+      <div id="dayClosed" class="card" hidden>
+        <p class="closed">Ngày này chưa được mở.</p>
+        <button class="btn primary block" id="btnOpenSel" type="button">Mở ngày này</button>
+      </div>
+
+      <div id="dayPanel" hidden>
+        <div class="card">
+          <h2 id="dayTitle"></h2>
+          <div class="f">
+            <span class="lbl">Thông báo của ngày</span>
+            <textarea id="dayNotice" class="input" rows="3"></textarea>
+          </div>
+          <label class="chk"><input type="checkbox" id="noticeDefault"> Dùng làm thông báo mặc định cho các ngày sau</label>
+          <div class="row">
+            <button class="btn primary" id="btnSaveNotice" type="button">Lưu thông báo</button>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="dayLocked">
+            <span>Khoá ngày (người chơi không thêm / sửa / xoá được nữa)</span>
+          </label>
+        </div>
+
+        <div class="card">
+          <h2>Thêm bid hộ</h2>
+          <form id="adminAdd" autocomplete="off">
+            <div class="f">
+              <span class="lbl">Nick Ingame</span>
+              <div class="combo"><input class="input js-nick" placeholder="Gõ để tìm nick..."></div>
+            </div>
+            <div class="zalo-line js-zalo"></div>
+            <div class="f">
+              <span class="lbl">Tên vật phẩm</span>
+              <div class="combo"><input class="input js-item" placeholder="Gõ để tìm vật phẩm..."></div>
+            </div>
+            <button class="btn primary block" type="submit">Thêm</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="list-head">
+            <h2>Bid trong ngày <span id="dayCount" class="pill"></span></h2>
+          </div>
+          <input id="daySearch" class="input search" type="search" placeholder="Tìm nick / vật phẩm...">
+          <div id="dayBids"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== THỐNG KÊ ===== -->
+    <section id="tab-stats" class="tab-pane" hidden>
+      <div class="card">
+        <div class="row">
+          <div class="f"><span class="lbl">Từ ngày</span><input type="date" id="stFrom" class="input"></div>
+          <div class="f"><span class="lbl">Đến ngày</span><input type="date" id="stTo" class="input"></div>
+        </div>
+        <div class="row wrap-row">
+          <button class="btn sm" data-range="7" type="button">7 ngày</button>
+          <button class="btn sm" data-range="30" type="button">30 ngày</button>
+          <button class="btn sm" data-range="all" type="button">Tất cả</button>
+          <button class="btn sm primary" id="btnStats" type="button">Xem</button>
+          <a class="btn sm" id="csvLink" href="/api/admin/export.csv">Tải CSV</a>
+        </div>
+      </div>
+
+      <div class="stat-grid" id="stTotals"></div>
+
+      <div class="card">
+        <h2>Theo vật phẩm</h2>
+        <div id="stItems"></div>
+      </div>
+
+      <div class="card">
+        <h2>Theo nick ingame</h2>
+        <input id="stNickSearch" class="input search" type="search" placeholder="Tìm nick...">
+        <div id="stNicks"></div>
+      </div>
+
+      <div class="card">
+        <h2>Theo ngày</h2>
+        <div id="stDays"></div>
+      </div>
+    </section>
+
+    <!-- ===== DANH SÁCH ===== -->
+    <section id="tab-lists" class="tab-pane" hidden>
+      <div id="listsSheetNote" class="notice" hidden>
+        Danh sách đang được lấy từ Google Sheet (GuildInfo / ItemInfo). Hãy sửa trong Sheet, web sẽ tự cập nhật sau vài phút.
+        <div class="row"><button class="btn sm" id="btnPullLists" type="button">Lấy từ Sheet ngay</button></div>
+      </div>
+      <div class="card">
+        <h2>Thành viên guild <span id="memCount" class="pill"></span></h2>
+        <p class="hint">Mỗi dòng một người: <code>Nick Ingame | Zalo Name</code></p>
+        <textarea id="memText" class="input mono" rows="10" spellcheck="false"></textarea>
+      </div>
+      <div class="card">
+        <h2>Vật phẩm <span id="itemCount" class="pill"></span></h2>
+        <p class="hint">Mỗi dòng một vật phẩm.</p>
+        <textarea id="itemText" class="input mono" rows="10" spellcheck="false"></textarea>
+      </div>
+      <button class="btn primary block" id="btnSaveLists" type="button">Lưu danh sách</button>
+    </section>
+
+    <!-- ===== CÀI ĐẶT ===== -->
+    <section id="tab-settings" class="tab-pane" hidden>
+      <div class="card">
+        <h2>Tự động mở ngày</h2>
+        <label class="switch"><input type="checkbox" id="sAuto"><span>Tự động mở bid cho ngày mới</span></label>
+        <div class="f">
+          <span class="lbl">Giờ mở (0–23)</span>
+          <input type="number" id="sHour" class="input" min="0" max="23" inputmode="numeric">
+        </div>
+        <label class="switch"><input type="checkbox" id="sPre"><span>Mở trước luôn ngày mai</span></label>
+        <div class="f">
+          <span class="lbl">Số bid tối đa mỗi nick / ngày (0 = không giới hạn)</span>
+          <input type="number" id="sMax" class="input" min="0" max="100" inputmode="numeric">
+        </div>
+        <div class="f">
+          <span class="lbl">Thông báo mặc định cho ngày mới</span>
+          <textarea id="sNotice" class="input" rows="3"></textarea>
+        </div>
+        <button class="btn primary block" id="btnSaveSettings" type="button">Lưu cài đặt</button>
+      </div>
+
+      <div class="card">
+        <h2>Google Sheet</h2>
+        <div id="syncInfo" class="kv"></div>
+        <button class="btn block" id="btnSync" type="button">Đồng bộ ngay</button>
+      </div>
+
+      <button class="btn block danger" id="btnLogout" type="button">Đăng xuất admin</button>
+    </section>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='admin.js') }}?v={{ v }}"></script>
+{% endblock %}

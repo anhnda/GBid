@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block body %}
+<header class="topbar">
+  <div class="wrap bar">
+    <h1>{{ title }}</h1>
+    <button id="btnDevice" class="icon-btn" type="button" aria-label="Thiết bị của tôi">Thiết bị</button>
+  </div>
+  <nav id="dayTabs" class="tabs" hidden></nav>
+</header>
+
+<main class="wrap">
+  <section id="notice" class="notice" hidden></section>
+
+  <section class="card">
+    <h2>Thêm bid của bạn</h2>
+    <form id="addForm" autocomplete="off" hidden>
+      <div class="f">
+        <span class="lbl">Nick Ingame</span>
+        <div class="combo"><input class="input js-nick" placeholder="Gõ để tìm nick..." autocapitalize="off" spellcheck="false"></div>
+      </div>
+      <div class="zalo-line js-zalo"></div>
+      <div class="f">
+        <span class="lbl">Tên vật phẩm</span>
+        <div class="combo"><input class="input js-item" placeholder="Gõ để tìm vật phẩm..." autocapitalize="off" spellcheck="false"></div>
+      </div>
+      <button class="btn primary block" type="submit">Thêm bid</button>
+      <p id="limitHint" class="hint" hidden></p>
+    </form>
+    <p id="closedMsg" class="closed" hidden></p>
+  </section>
+
+  <section class="card">
+    <div class="list-head">
+      <h2>Danh sách bid <span id="count" class="pill"></span></h2>
+      <div class="seg" id="viewSeg">
+        <button type="button" data-view="time">Mới nhất</button>
+        <button type="button" data-view="item">Theo món</button>
+      </div>
+    </div>
+    <div class="filters">
+      <input id="search" class="input search" type="search" placeholder="Tìm nick / vật phẩm..." autocomplete="off">
+      <label class="chk"><input type="checkbox" id="onlyMine"> Của tôi</label>
+    </div>
+    <div id="bidList"></div>
+  </section>
+
+  <footer class="foot">
+    <a href="/admin">Quản trị</a>
+  </footer>
+</main>
+{% endblock %}
+{% block scripts %}
+<script src="{{ url_for('static', filename='index.js') }}?v={{ v }}"></script>
+{% endblock %}
