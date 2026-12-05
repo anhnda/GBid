@@ -53,7 +53,7 @@ a { color: var(--navy-2); }
   padding-top: env(safe-area-inset-top);
   box-shadow: 0 2px 12px rgba(0, 0, 0, .18);
 }
-.topbar .bar { display: flex; align-items: center; justify-content: space-between; height: 54px; gap: 10px; }
+.topbar .topbar-row { display: flex; align-items: center; justify-content: space-between; height: 54px; gap: 10px; }
 .topbar h1 { font-size: 18px; margin: 0; letter-spacing: .2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn {
   background: rgba(255, 255, 255, .14); border: 0; color: #fff; text-decoration: none;
