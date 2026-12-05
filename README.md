@@ -61,10 +61,7 @@ Cách này đủ cho một guild, nhưng không phải bảo mật tuyệt đố
 - Ô **Nick Ingame** và **Tên vật phẩm** chỉ nhận giá trị có trong danh sách. Gõ có dấu hay không dấu đều tìm được.
 - **Zalo Name** tự điền theo nick.
 - Một nick không bid trùng một vật phẩm trong cùng ngày (cả web lẫn database đều chặn).
-- Nguồn danh sách:
-  - Không bật Google Sheet: sửa ở tab **Danh sách** trên trang admin. Mỗi người một dòng `Nick | Zalo`, mỗi vật phẩm một dòng.
-  - Bật Google Sheet với `lists_source: "sheet"` (mặc định): danh sách lấy từ sheet **GuildInfo** (A: Ingame Nickname, B: Zalo Name) và **ItemInfo** (A: Tên vật phẩm), cập nhật mỗi `pull_interval_minutes` phút. Trên web, danh sách chỉ xem được.
-  - `lists_source: "web"`: sửa trên web, app ghi đè sang GuildInfo/ItemInfo.
+- Danh sách luôn sửa ở tab **Danh sách** trên trang admin: mỗi người một dòng `Nick | Zalo`, mỗi vật phẩm một dòng. Nếu bật Google Sheet, app ghi đè danh sách này xuống sheet **GuildInfo** / **ItemInfo**.
 
 ## Đồng bộ Google Sheet
 
@@ -74,7 +71,7 @@ Cách này đủ cho một guild, nhưng không phải bảo mật tuyệt đố
 4. Lấy ID của sheet (phần giữa `/d/` và `/edit` trong URL), dán vào `google.spreadsheet_id`.
 5. Khởi động lại app. Vào **/admin → Cài đặt → Google Sheet** để xem trạng thái.
 
-Cách đồng bộ hoạt động:
+Cách đồng bộ hoạt động (**một chiều: web → Sheet**, app không bao giờ đọc dữ liệu từ Sheet về):
 
 - **Web là dữ liệu chính.** Mỗi khi có bid mới hoặc có sửa/xoá, sau khoảng 10 giây app ghi lại toàn bộ vùng `A5:C` của sheet ngày tương ứng. Sheet ngày đặt tên `dd-MM-yyyy`, cùng bố cục với bản Apps Script.
 - Sheet ngày chưa có thì app tự tạo, có header màu và thông báo.

@@ -264,14 +264,6 @@ $('#btnSaveLists').addEventListener('click', async () => {
   } catch (e) { toast(e.message, true); }
 });
 
-$('#btnPullLists').addEventListener('click', async () => {
-  try {
-    await api('/api/admin/sync', { method: 'POST', body: { pull: true } });
-    toast('Đang lấy danh sách từ Sheet…');
-    setTimeout(() => { loadAdminLists(); loadLists(); }, 6000);
-  } catch (e) { toast(e.message, true); }
-});
-
 /* ================= CÀI ĐẶT ================= */
 async function loadSettings() {
   try {
@@ -308,9 +300,8 @@ async function loadSync() {
   ];
   if (!s.enabled) rows.push(['Lý do', esc(s.reason)]);
   else {
-    rows.push(['Nguồn danh sách', s.lists_source === 'sheet' ? 'Google Sheet' : 'Web (ghi đè sang Sheet)']);
+    rows.push(['Chiều đồng bộ', 'Web → Google Sheet (một chiều)']);
     rows.push(['Ghi gần nhất', esc(s.last_push ? s.last_push.replace('T', ' ').slice(0, 19) : '—')]);
-    rows.push(['Đọc gần nhất', esc(s.last_pull ? s.last_pull.replace('T', ' ').slice(0, 19) : '—')]);
     rows.push(['Đang chờ ghi', s.pending_days.length ? esc(s.pending_days.map(fmtDate).join(', ')) : '—']);
     if (s.running) rows.push(['', 'Đang đồng bộ…']);
     if (s.warning) rows.push(['Cảnh báo', `<span class="err">${esc(s.warning)}</span>`]);
@@ -322,8 +313,8 @@ async function loadSync() {
 
 $('#btnSync').addEventListener('click', async () => {
   try {
-    await api('/api/admin/sync', { method: 'POST', body: { pull: true } });
-    toast('Đã yêu cầu đồng bộ');
+    await api('/api/admin/sync', { method: 'POST', body: {} });
+    toast('Đang ghi dữ liệu xuống Google Sheet…');
     setTimeout(loadSync, 1500);
     setTimeout(loadSync, 8000);
   } catch (e) { toast(e.message, true); }

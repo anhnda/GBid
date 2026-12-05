@@ -131,10 +131,7 @@
 
     <!-- ===== DANH SÁCH ===== -->
     <section id="tab-lists" class="tab-pane" hidden>
-      <div id="listsSheetNote" class="notice" hidden>
-        Danh sách đang được lấy từ Google Sheet (GuildInfo / ItemInfo). Hãy sửa trong Sheet, web sẽ tự cập nhật sau vài phút.
-        <div class="row"><button class="btn sm" id="btnPullLists" type="button">Lấy từ Sheet ngay</button></div>
-      </div>
+      <div id="listsSheetNote" class="notice" hidden></div>
       <div class="card">
         <h2>Thành viên guild <span id="memCount" class="pill"></span></h2>
         <p class="hint">Mỗi dòng một người: <code>Nick Ingame | Zalo Name</code></p>
@@ -172,7 +169,8 @@
       <div class="card">
         <h2>Google Sheet</h2>
         <div id="syncInfo" class="kv"></div>
-        <button class="btn block" id="btnSync" type="button">Đồng bộ ngay</button>
+        <p class="hint">Một chiều: web → Sheet. Sửa trực tiếp trên Sheet sẽ bị web ghi đè.</p>
+        <button class="btn block" id="btnSync" type="button">Ghi xuống Sheet ngay</button>
       </div>
 
       <button class="btn block danger" id="btnLogout" type="button">Đăng xuất admin</button>

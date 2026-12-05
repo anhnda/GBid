@@ -811,7 +811,7 @@ def api_admin_sync_now():
         return err(SYNC.status['reason'] or 'Chưa bật đồng bộ Google Sheet.', 409)
     since = today_str(-7)
     days = [r['day'] for r in db().execute('SELECT day FROM days WHERE day >= ?', (since,))]
-    SYNC.trigger(pull=bool(body_json().get('pull', True)), days=days)
+    SYNC.trigger(days=days)
     return jsonify({'ok': True, 'status': SYNC.public_status()})
 
 
@@ -826,14 +826,13 @@ def _not_found(e):
 # Google Sheet sync (tuỳ chọn)
 # ============================================================
 #
-# Web là nguồn dữ liệu chính của bid. Sheet ngày (tên dd-MM-yyyy, cùng bố cục
-# với bản Apps Script) là bản sao: mỗi khi có thay đổi, sau vài giây app ghi
-# lại toàn bộ vùng A5:C của sheet ngày đó.
+# Đồng bộ MỘT CHIỀU: web → Google Sheet. Web là dữ liệu gốc, Sheet chỉ là bản
+# sao để xem / xuất. App không bao giờ đọc dữ liệu từ Sheet về web.
 #
-# Danh sách guild / vật phẩm:
-#   lists_source = "sheet" (mặc định) → đọc GuildInfo / ItemInfo từ Sheet định kỳ,
-#                                       trang admin chỉ xem.
-#   lists_source = "web"              → sửa trên trang admin, app ghi đè sang Sheet.
+#   - Sheet ngày (tên dd-MM-yyyy, cùng bố cục bản Apps Script): mỗi khi có thay
+#     đổi, sau vài giây app ghi lại toàn bộ vùng A5:C của sheet ngày đó.
+#   - GuildInfo / ItemInfo: ghi đè từ danh sách trên trang admin mỗi khi admin
+#     lưu danh sách (và 1 lần khi app khởi động).
 
 def _rgb(hexstr):
     h = hexstr.lstrip('#')
@@ -846,8 +845,7 @@ class SheetSync:
         cred = self.cfg.get('service_account_file', 'config/service_account.json')
         self.cred_path = cred if os.path.isabs(cred) else os.path.join(BASE_DIR, cred)
         self.spreadsheet_id = str(self.cfg.get('spreadsheet_id', '')).strip()
-        self.lists_source = 'web' if self.cfg.get('lists_source') == 'web' else 'sheet'
-        self.pull_interval = max(1, int(self.cfg.get('pull_interval_minutes', 5))) * 60
+        self.lists_source = 'web'   # một chiều: danh sách luôn sửa trên web
         self.debounce = max(3, int(self.cfg.get('push_debounce_seconds', 10)))
 
         reason = None
@@ -869,12 +867,11 @@ class SheetSync:
         self._lock = threading.Lock()
         self._event = threading.Event()
         self._dirty_days = set()
-        self._lists_dirty = False
-        self._force_pull = True
+        self._lists_dirty = True    # ghi GuildInfo / ItemInfo 1 lần khi khởi động
         self._sh = None
         self.status = {
             'enabled': self.enabled, 'reason': reason, 'lists_source': self.lists_source,
-            'running': False, 'last_push': None, 'last_pull': None,
+            'running': False, 'last_push': None,
             'last_error': None, 'last_error_at': None, 'warning': None,
         }
 
@@ -882,7 +879,7 @@ class SheetSync:
 
     @property
     def lists_from_sheet(self):
-        return self.enabled and self.lists_source == 'sheet'
+        return False    # không bao giờ lấy danh sách từ Sheet
 
     def public_status(self):
         with self._lock:
@@ -904,14 +901,13 @@ class SheetSync:
             self._lists_dirty = True
         self._event.set()
 
-    def trigger(self, pull=True, days=()):
+    def trigger(self, days=()):
+        """Ghi lại các ngày được chỉ định + danh sách guild / vật phẩm xuống Sheet."""
         if not self.enabled:
             return
         with self._lock:
-            self._force_pull = self._force_pull or pull
             self._dirty_days.update(days)
-            if self.lists_source == 'web':
-                self._lists_dirty = True
+            self._lists_dirty = True
         self._event.set()
 
     # ---- vòng lặp nền ----
@@ -924,7 +920,7 @@ class SheetSync:
         return self._sh
 
     def loop(self):
-        _log(f"[sync] bật đồng bộ Google Sheet {self.spreadsheet_id} (lists_source={self.lists_source})")
+        _log(f"[sync] bật đồng bộ web → Google Sheet {self.spreadsheet_id}")
         c = connect()
         try:
             for d in (today_str(), today_str(1)):
@@ -932,7 +928,7 @@ class SheetSync:
                     self._dirty_days.add(d)
         finally:
             c.close()
-        last_pull = 0.0
+        self._event.set()
         while True:
             self._event.wait(timeout=self.debounce)
             self._event.clear()
@@ -942,23 +938,15 @@ class SheetSync:
                 self._dirty_days = set()
                 lists = self._lists_dirty
                 self._lists_dirty = False
-                pull = self._force_pull or (time.time() - last_pull >= self.pull_interval)
-                self._force_pull = False
-            if not (days or lists or pull):
+            if not (days or lists):
                 continue
             self.status['running'] = True
             try:
-                if pull:
-                    if self.lists_source == 'sheet':
-                        self._pull_lists()
-                    last_pull = time.time()
-                    self.status['last_pull'] = now_iso()
-                if lists and self.lists_source == 'web':
+                if lists:
                     self._push_lists()
                 for d in sorted(days):
                     self._push_day(d)
-                if days or lists:
-                    self.status['last_push'] = now_iso()
+                self.status['last_push'] = now_iso()
                 self.status['last_error'] = None
             except Exception as e:   # mạng / quota / quyền: giữ lại để thử lại sau
                 _log(f"[sync] lỗi: {e!r}")
@@ -968,42 +956,12 @@ class SheetSync:
                 with self._lock:
                     self._dirty_days |= days
                     self._lists_dirty = self._lists_dirty or lists
-                    if pull:
-                        self._force_pull = True
+                self._event.set()
                 time.sleep(30)
             finally:
                 self.status['running'] = False
 
-    # ---- đọc / ghi danh sách ----
-
-    def _pull_lists(self):
-        import gspread
-        sh = self._sheet()
-        try:
-            gws = sh.worksheet(GUILD_SHEET)
-            iws = sh.worksheet(ITEM_SHEET)
-        except gspread.WorksheetNotFound:
-            _log("[sync] Sheet chưa có GuildInfo/ItemInfo → tạo từ dữ liệu trên web")
-            self._push_lists()
-            return
-        members = clean_members(gws.get_all_values()[1:])
-        items = clean_items([r[0] for r in iws.get_all_values()[1:] if r])
-        c = connect()
-        try:
-            n_m = c.execute('SELECT COUNT(*) FROM members').fetchone()[0]
-            n_i = c.execute('SELECT COUNT(*) FROM items').fetchone()[0]
-            warn = []
-            # chống lỡ tay xoá trắng sheet làm mất hết danh sách trên web
-            if not members and n_m:
-                members = None
-                warn.append('GuildInfo trên Sheet đang trống, giữ nguyên danh sách cũ.')
-            if not items and n_i:
-                items = None
-                warn.append('ItemInfo trên Sheet đang trống, giữ nguyên danh sách cũ.')
-            replace_lists(c, members, items)
-            self.status['warning'] = ' '.join(warn) or None
-        finally:
-            c.close()
+    # ---- ghi danh sách ----
 
     def _push_lists(self):
         import gspread
